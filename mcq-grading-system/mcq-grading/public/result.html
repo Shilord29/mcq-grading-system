@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Your Results — GradeIQ</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+
+<header class="site-header">
+  <div class="logo">Grade<span>IQ</span></div>
+  <nav class="nav-links">
+    <a href="/">Home</a>
+    <a href="/admin">Admin</a>
+    <a href="/take">Take Quiz</a>
+  </nav>
+</header>
+
+<div class="page-wrap">
+  <div id="loadingState" class="text-center" style="padding:80px 0;">
+    <div class="spinner" style="width:32px;height:32px;margin:0 auto 16px;"></div>
+    <div class="text-muted">Loading your results…</div>
+  </div>
+
+  <div id="resultContent" class="hidden fade-up"></div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+async function loadResult() {
+  const params = new URLSearchParams(window.location.search);
+  const id = params.get('id');
+
+  if (!id) {
+    document.getElementById('loadingState').innerHTML = `
+      <div class="empty-state"><div class="icon">❌</div><p>No result ID provided.</p>
+      <a href="/take" class="btn btn-secondary mt-3">← Back to Quizzes</a></div>`;
+    return;
+  }
+
+  try {
+    const res = await fetch(`/api/submissions/${id}`);
+    if (!res.ok) throw new Error('Not found');
+    const result = await res.json();
+    renderResult(result);
+  } catch (e) {
+    document.getElementById('loadingState').innerHTML = `
+      <div class="empty-state"><div class="icon">❌</div><p>Result not found.</p>
+      <a href="/take" class="btn btn-secondary mt-3">← Back</a></div>`;
+  }
+}
+
+function renderResult(r) {
+  document.getElementById('loadingState').classList.add('hidden');
+  const content = document.getElementById('resultContent');
+  content.classList.remove('hidden');
+
+  const passClass = r.passed ? '' : 'fail';
+  const passColor = r.passed ? 'var(--accent)' : 'var(--danger)';
+  const verdict = r.passed ? '🎉 PASSED' : '❌ FAILED';
+
+  content.innerHTML = `
+    <!-- Header -->
+    <div class="text-center" style="margin-bottom:36px;">
+      <div class="hero-tag" style="margin-bottom:12px;">Assessment Complete</div>
+      <h1 class="font-head" style="font-size:2rem;font-weight:800;letter-spacing:-0.03em;">${r.quizTitle}</h1>
+      <p class="text-muted mt-1">Submitted by <strong style="color:var(--text)">${r.studentName}</strong> · ${new Date(r.submittedAt).toLocaleString()}</p>
+    </div>
+
+    <!-- Score Circle -->
+    <div class="text-center" style="margin-bottom:36px;">
+      <div class="score-circle ${passClass}">
+        <div class="score-num" style="color:${passColor}">${r.score}%</div>
+        <div class="score-label">Score</div>
+      </div>
+      <div style="font-family:var(--font-head);font-size:1.4rem;font-weight:700;color:${passColor};">${verdict}</div>
+      <div class="text-muted text-sm mt-1">Pass mark: ${r.passMark}%</div>
+    </div>
+
+    <!-- Stats Row -->
+    <div class="card-grid mb-4">
+      <div class="card text-center">
+        <div class="font-head" style="font-size:2rem;font-weight:800;color:var(--accent)">${r.correct}</div>
+        <div class="text-muted text-sm">Correct</div>
+      </div>
+      <div class="card text-center">
+        <div class="font-head" style="font-size:2rem;font-weight:800;color:var(--danger)">${r.total - r.correct}</div>
+        <div class="text-muted text-sm">Wrong</div>
+      </div>
+      <div class="card text-center">
+        <div class="font-head" style="font-size:2rem;font-weight:800;color:var(--accent2)">${r.total}</div>
+        <div class="text-muted text-sm">Total Questions</div>
+      </div>
+    </div>
+
+    <!-- Progress -->
+    <div class="mb-4">
+      <div class="flex justify-between items-center mb-1">
+        <span class="text-sm text-muted">Accuracy</span>
+        <span class="text-sm" style="color:${passColor}">${r.score}%</span>
+      </div>
+      <div class="progress-wrap">
+        <div class="progress-bar" style="width:${r.score}%;background:${passColor};"></div>
+      </div>
+    </div>
+
+    <hr class="divider" />
+
+    <!-- Breakdown -->
+    <div class="section-title mt-3">Answer Breakdown</div>
+    <div class="section-sub">Review each question with correct answers highlighted.</div>
+
+    ${r.breakdown.map((q, i) => {
+      const opted = q.options.find(o => o.label === q.studentAnswer);
+      const correct = q.options.find(o => o.label === q.correctAnswer);
+      return `
+        <div class="q-item ${q.isCorrect ? 'correct' : 'wrong'}">
+          <div class="q-status ${q.isCorrect ? 'ok' : 'bad'}">
+            ${q.isCorrect ? '✓ Correct' : '✗ Incorrect'} — Question ${i+1}
+          </div>
+          <div class="q-text">${q.questionText}</div>
+          <div class="q-answers">
+            <span class="q-answer student">
+              Your answer: ${q.studentAnswer ? `${q.studentAnswer}. ${opted?.text || '—'}` : 'Not answered'}
+            </span>
+            ${!q.isCorrect ? `
+              <span class="q-answer correct-ans">
+                Correct: ${q.correctAnswer}. ${correct?.text || ''}
+              </span>
+            ` : ''}
+          </div>
+        </div>
+      `;
+    }).join('')}
+
+    <!-- Actions -->
+    <div class="flex gap-3 mt-4" style="flex-wrap:wrap;">
+      <a href="/take" class="btn btn-primary">Take Another Quiz →</a>
+      <button class="btn btn-secondary" onclick="window.print()">🖨 Print Report</button>
+    </div>
+  `;
+}
+
+loadResult();
+</script>
+</body>
+</html>

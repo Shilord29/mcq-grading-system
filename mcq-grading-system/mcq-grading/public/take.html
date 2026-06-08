@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Take Quiz — GradeIQ</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+
+<header class="site-header">
+  <div class="logo">Grade<span>IQ</span></div>
+  <nav class="nav-links">
+    <a href="/">Home</a>
+    <a href="/admin">Admin</a>
+    <a href="/take" class="active">Take Quiz</a>
+  </nav>
+</header>
+
+<div class="page-wrap">
+
+  <!-- STEP 1: Select Quiz ─────────────────────────────────────── -->
+  <div id="step-select" class="fade-up">
+    <div style="margin-bottom:28px;">
+      <div class="hero-tag">Student Portal</div>
+      <h1 class="font-head" style="font-size:2rem;font-weight:800;letter-spacing:-0.03em;">Take a Quiz</h1>
+      <p class="text-muted mt-1">Select a quiz below to get started.</p>
+    </div>
+
+    <div id="quizCards"></div>
+  </div>
+
+  <!-- STEP 2: Enter Name ─────────────────────────────────────── -->
+  <div id="step-name" class="hidden fade-up">
+    <div style="margin-bottom:28px;">
+      <div class="hero-tag">Almost there!</div>
+      <h1 class="font-head" style="font-size:2rem;font-weight:800;letter-spacing:-0.03em;" id="nameStepTitle">Quiz Name</h1>
+      <p class="text-muted mt-1" id="nameStepDesc"></p>
+    </div>
+
+    <div class="card" style="max-width:480px;">
+      <div class="form-group">
+        <label>Your Full Name *</label>
+        <input type="text" id="studentName" placeholder="e.g. John Doe" />
+      </div>
+      <div class="flex gap-2 mt-3">
+        <button class="btn btn-secondary" onclick="goBack()">← Back</button>
+        <button class="btn btn-primary" onclick="startQuiz()">Start Quiz →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- STEP 3: Quiz Questions ─────────────────────────────────── -->
+  <div id="step-quiz" class="hidden fade-up">
+    <div class="flex justify-between items-center mb-3">
+      <div>
+        <div class="hero-tag" id="quizTitleBadge">Quiz</div>
+        <div class="font-head" style="font-size:1.2rem;font-weight:700;" id="quizHeader"></div>
+      </div>
+      <div class="text-muted text-sm" id="progressText"></div>
+    </div>
+
+    <div class="progress-wrap mb-3">
+      <div class="progress-bar" id="progressBar" style="width:0%"></div>
+    </div>
+
+    <div id="questionsArea"></div>
+
+    <div class="card mt-3" style="background:var(--surface);">
+      <div class="flex justify-between items-center">
+        <div class="text-muted text-sm" id="unansweredWarning"></div>
+        <button class="btn btn-primary btn-lg" onclick="submitQuiz()" id="submitBtn">
+          Submit Quiz ✓
+        </button>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<div id="toast"></div>
+
+<script>
+let currentQuiz = null;
+let answers = {};
+
+// ── LOAD QUIZ LIST ────────────────────────────────────────────────
+async function loadQuizzes() {
+  const container = document.getElementById('quizCards');
+  container.innerHTML = '<div class="text-muted text-sm">Loading quizzes…</div>';
+
+  const res = await fetch('/api/quizzes');
+  const quizzes = await res.json();
+
+  if (quizzes.length === 0) {
+    container.innerHTML = `
+      <div class="empty-state">
+        <div class="icon">📭</div>
+        <div style="font-weight:600;margin-bottom:8px;">No quizzes available yet</div>
+        <p>Ask your instructor to create a quiz from the <a href="/admin" style="color:var(--accent2);">Admin Panel</a>.</p>
+      </div>`;
+    return;
+  }
+
+  container.innerHTML = `<div class="card-grid">
+    ${quizzes.map(q => `
+      <div class="card" style="cursor:pointer;" onclick="selectQuiz('${q.id}')">
+        <div style="font-size:1.6rem;margin-bottom:10px;">📋</div>
+        <div style="font-weight:600;font-size:1rem;margin-bottom:6px;">${q.title}</div>
+        ${q.description ? `<p class="text-muted text-sm mb-2">${q.description}</p>` : ''}
+        <span class="badge badge-blue">${q.questionCount} Questions</span>
+        <div class="btn btn-secondary btn-sm mt-3" style="display:inline-flex;">Start →</div>
+      </div>
+    `).join('')}
+  </div>`;
+}
+
+// ── SELECT QUIZ ───────────────────────────────────────────────────
+function selectQuiz(id) {
+  currentQuiz = { id };
+  document.getElementById('step-select').classList.add('hidden');
+  document.getElementById('step-name').classList.remove('hidden');
+
+  fetch(`/api/quizzes/${id}/take`).then(r => r.json()).then(quiz => {
+    currentQuiz = quiz;
+    document.getElementById('nameStepTitle').textContent = quiz.title;
+    document.getElementById('nameStepDesc').textContent =
+      `${quiz.questions.length} questions${quiz.description ? ' — ' + quiz.description : ''}`;
+  });
+}
+
+function goBack() {
+  document.getElementById('step-name').classList.add('hidden');
+  document.getElementById('step-select').classList.remove('hidden');
+  currentQuiz = null;
+  answers = {};
+}
+
+// ── START QUIZ ────────────────────────────────────────────────────
+function startQuiz() {
+  const name = document.getElementById('studentName').value.trim();
+  if (!name) return showToast('Please enter your name.', 'error');
+
+  document.getElementById('step-name').classList.add('hidden');
+  document.getElementById('step-quiz').classList.remove('hidden');
+
+  document.getElementById('quizTitleBadge').textContent = currentQuiz.title;
+  document.getElementById('quizHeader').textContent = `Hi ${name}, answer all questions below.`;
+
+  renderQuestions();
+  updateProgress();
+}
+
+// ── RENDER QUESTIONS ──────────────────────────────────────────────
+function renderQuestions() {
+  const area = document.getElementById('questionsArea');
+  area.innerHTML = currentQuiz.questions.map((q, i) => `
+    <div class="card mb-2 fade-up" style="animation-delay:${i*0.05}s" id="qcard-${q.id}">
+      <div class="q-num">Question ${i+1} of ${currentQuiz.questions.length}</div>
+      <div class="q-text" style="font-size:1.02rem;margin-bottom:16px;">${q.text}</div>
+      <div class="option-list">
+        ${q.options.map(opt => `
+          <label class="option-item" id="opt-${q.id}-${opt.label}" onclick="selectAnswer('${q.id}','${opt.label}')">
+            <input type="radio" name="${q.id}" value="${opt.label}" />
+            <div class="option-dot"></div>
+            <span><strong>${opt.label}.</strong> ${opt.text}</span>
+          </label>
+        `).join('')}
+      </div>
+    </div>
+  `).join('');
+}
+
+function selectAnswer(qid, label) {
+  answers[qid] = label;
+  // Remove selected from all options in this question
+  currentQuiz.questions.find(q => q.id === qid).options.forEach(opt => {
+    document.getElementById(`opt-${qid}-${opt.label}`)?.classList.remove('selected');
+  });
+  document.getElementById(`opt-${qid}-${label}`)?.classList.add('selected');
+  updateProgress();
+}
+
+function updateProgress() {
+  const total = currentQuiz?.questions?.length || 0;
+  const answered = Object.keys(answers).length;
+  const pct = total ? Math.round((answered / total) * 100) : 0;
+  document.getElementById('progressBar').style.width = pct + '%';
+  document.getElementById('progressText').textContent = `${answered}/${total} answered`;
+  const remaining = total - answered;
+  document.getElementById('unansweredWarning').textContent =
+    remaining > 0 ? `⚠ ${remaining} question${remaining > 1 ? 's' : ''} unanswered` : '✅ All questions answered';
+}
+
+// ── SUBMIT ────────────────────────────────────────────────────────
+async function submitQuiz() {
+  const name = document.getElementById('studentName').value.trim();
+  const total = currentQuiz.questions.length;
+  const answered = Object.keys(answers).length;
+
+  if (answered < total) {
+    if (!confirm(`You have ${total - answered} unanswered question(s). Submit anyway?`)) return;
+  }
+
+  const btn = document.getElementById('submitBtn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Submitting…';
+
+  try {
+    const res = await fetch(`/api/quizzes/${currentQuiz.id}/submit`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ studentName: name, answers })
+    });
+    const data = await res.json();
+    if (data.success) {
+      window.location.href = `/result?id=${data.result.id}`;
+    } else {
+      showToast(data.error || 'Submission failed.', 'error');
+      btn.disabled = false;
+      btn.innerHTML = 'Submit Quiz ✓';
+    }
+  } catch (e) {
+    showToast('Network error.', 'error');
+    btn.disabled = false;
+    btn.innerHTML = 'Submit Quiz ✓';
+  }
+}
+
+// ── TOAST ─────────────────────────────────────────────────────────
+function showToast(msg, type = 'success') {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = `show ${type}`;
+  clearTimeout(t._timer);
+  t._timer = setTimeout(() => t.className = '', 3200);
+}
+
+loadQuizzes();
+</script>
+</body>
+</html>

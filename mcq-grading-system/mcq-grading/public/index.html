@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GradeIQ — MCQ Assessment System</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+
+<header class="site-header">
+  <div class="logo">Grade<span>IQ</span></div>
+  <nav class="nav-links">
+    <a href="/" class="active">Home</a>
+    <a href="/admin">Admin</a>
+    <a href="/take">Take Quiz</a>
+  </nav>
+</header>
+
+<div class="page-wrap">
+  <div class="hero fade-up">
+    <div class="hero-tag">Automated Assessment</div>
+    <h1>Smart MCQ Grading,<br><em>Instant Results.</em></h1>
+    <p>Create quizzes, collect student responses, and get automatic grading with detailed feedback — all in one place.</p>
+  </div>
+
+  <div class="card-grid mt-4 fade-up" style="animation-delay:0.1s">
+
+    <div class="card">
+      <div style="font-size:2rem;margin-bottom:12px;">🎓</div>
+      <div class="section-title" style="font-size:1.05rem;">I'm an Admin</div>
+      <p class="text-muted text-sm mt-2 mb-3">Create quizzes, set correct answers, view all student submissions and reports.</p>
+      <a href="/admin" class="btn btn-primary w-full" style="justify-content:center;">Go to Admin Panel →</a>
+    </div>
+
+    <div class="card">
+      <div style="font-size:2rem;margin-bottom:12px;">📝</div>
+      <div class="section-title" style="font-size:1.05rem;">I'm a Student</div>
+      <p class="text-muted text-sm mt-2 mb-3">Select a quiz, answer the questions, and get your score instantly with full feedback.</p>
+      <a href="/take" class="btn btn-secondary w-full" style="justify-content:center;">Take a Quiz →</a>
+    </div>
+
+  </div>
+
+  <hr class="divider" style="margin-top:48px;" />
+
+  <div class="mt-4 fade-up" style="animation-delay:0.2s;">
+    <div class="section-title">How It Works</div>
+    <div class="section-sub">Three simple steps to automated assessment</div>
+    <div class="card-grid">
+      <div class="card text-center">
+        <div style="font-size:1.6rem;margin-bottom:8px;">1️⃣</div>
+        <div style="font-weight:600;margin-bottom:6px;">Admin Creates Quiz</div>
+        <p class="text-muted text-sm">Add questions, options, and mark the correct answers. Set a pass mark.</p>
+      </div>
+      <div class="card text-center">
+        <div style="font-size:1.6rem;margin-bottom:8px;">2️⃣</div>
+        <div style="font-weight:600;margin-bottom:6px;">Students Take Quiz</div>
+        <p class="text-muted text-sm">Students enter their name, answer each question and submit.</p>
+      </div>
+      <div class="card text-center">
+        <div style="font-size:1.6rem;margin-bottom:8px;">3️⃣</div>
+        <div style="font-weight:600;margin-bottom:6px;">Instant Grading</div>
+        <p class="text-muted text-sm">Scores are calculated automatically. Students see correct answers and feedback.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Live Quiz Count -->
+  <div class="card mt-4 fade-up" style="animation-delay:0.3s;display:flex;align-items:center;gap:24px;">
+    <div style="text-align:center;min-width:80px;">
+      <div class="font-head" style="font-size:2.4rem;font-weight:800;color:var(--accent)" id="quizCount">—</div>
+      <div class="text-muted text-sm">Quizzes</div>
+    </div>
+    <div style="width:1px;height:48px;background:var(--border)"></div>
+    <div>
+      <div style="font-weight:600;margin-bottom:4px;">System Ready</div>
+      <p class="text-muted text-sm">Quizzes available for students to take right now. Head to the admin panel to create your first one.</p>
+    </div>
+    <a href="/take" class="btn btn-secondary" style="margin-left:auto;">Browse Quizzes →</a>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+  fetch('/api/quizzes').then(r => r.json()).then(data => {
+    document.getElementById('quizCount').textContent = data.length;
+  });
+</script>
+</body>
+</html>

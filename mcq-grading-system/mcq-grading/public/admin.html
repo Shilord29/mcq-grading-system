@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin Panel — GradeIQ</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+
+<header class="site-header">
+  <div class="logo">Grade<span>IQ</span></div>
+  <nav class="nav-links">
+    <a href="/">Home</a>
+    <a href="/admin" class="active">Admin</a>
+    <a href="/take">Take Quiz</a>
+  </nav>
+</header>
+
+<div class="page-wrap">
+  <div class="fade-up" style="margin-bottom:32px;">
+    <div class="hero-tag">Admin Panel</div>
+    <h1 class="font-head" style="font-size:2rem;font-weight:800;letter-spacing:-0.03em;">Quiz Management</h1>
+    <p class="text-muted mt-1">Create quizzes and review student submissions.</p>
+  </div>
+
+  <div class="tabs">
+    <button class="tab-btn active" onclick="switchTab('create')">➕ Create Quiz</button>
+    <button class="tab-btn" onclick="switchTab('manage')">📋 Manage Quizzes</button>
+  </div>
+
+  <!-- ── CREATE TAB ─────────────────────────────────────────── -->
+  <div id="tab-create" class="fade-up">
+    <div class="card">
+      <div class="section-title">Create New Quiz</div>
+      <div class="section-sub">Fill in quiz details, add questions and mark the correct answer for each.</div>
+
+      <div class="form-group">
+        <label>Quiz Title *</label>
+        <input type="text" id="quizTitle" placeholder="e.g. Chapter 3 Biology Quiz" />
+      </div>
+
+      <div class="form-group">
+        <label>Description (optional)</label>
+        <textarea id="quizDesc" placeholder="Brief description for students…" rows="2"></textarea>
+      </div>
+
+      <div class="form-group" style="max-width:200px;">
+        <label>Pass Mark (%)</label>
+        <input type="number" id="passMark" value="50" min="1" max="100" />
+      </div>
+
+      <hr class="divider" />
+
+      <div class="flex justify-between items-center mb-3">
+        <div class="section-title" style="font-size:1rem;margin-bottom:0;">Questions</div>
+        <button class="btn btn-secondary btn-sm" onclick="addQuestion()">+ Add Question</button>
+      </div>
+
+      <div id="questionsContainer"></div>
+
+      <div class="mt-3">
+        <button class="btn btn-primary btn-lg" onclick="saveQuiz()" id="saveBtn">
+          💾 Save Quiz
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── MANAGE TAB ─────────────────────────────────────────── -->
+  <div id="tab-manage" class="hidden fade-up">
+    <div class="flex justify-between items-center mb-3">
+      <div>
+        <div class="section-title" style="font-size:1rem;">All Quizzes</div>
+        <div class="text-muted text-sm">Click a quiz to view student submissions.</div>
+      </div>
+      <button class="btn btn-secondary btn-sm" onclick="loadQuizzes()">↻ Refresh</button>
+    </div>
+
+    <div id="quizList"></div>
+
+    <!-- Submissions panel -->
+    <div id="submissionsPanel" class="hidden mt-4">
+      <div class="flex justify-between items-center mb-3">
+        <div class="section-title" id="subPanelTitle" style="font-size:1rem;margin-bottom:0;"></div>
+        <button class="btn btn-secondary btn-sm" onclick="closeSubmissions()">✕ Close</button>
+      </div>
+      <div id="submissionsTable"></div>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+let questionCount = 0;
+
+// ── TABS ──────────────────────────────────────────────────────────
+function switchTab(tab) {
+  document.getElementById('tab-create').classList.toggle('hidden', tab !== 'create');
+  document.getElementById('tab-manage').classList.toggle('hidden', tab !== 'manage');
+  document.querySelectorAll('.tab-btn').forEach((b, i) => {
+    b.classList.toggle('active', (i === 0 && tab === 'create') || (i === 1 && tab === 'manage'));
+  });
+  if (tab === 'manage') loadQuizzes();
+}
+
+// ── QUESTION BUILDER ──────────────────────────────────────────────
+function addQuestion() {
+  questionCount++;
+  const id = `q${questionCount}`;
+  const container = document.getElementById('questionsContainer');
+  const block = document.createElement('div');
+  block.className = 'question-block fade-up';
+  block.id = `block-${id}`;
+  block.innerHTML = `
+    <div class="q-num">Question ${questionCount}</div>
+    <button class="btn btn-danger btn-sm remove-q" onclick="removeQuestion('${id}')">✕</button>
+    <div class="form-group">
+      <label>Question Text *</label>
+      <input type="text" id="text-${id}" placeholder="Enter the question…" />
+    </div>
+    <label>Answer Options * <span class="text-muted text-sm">(click "✓ Correct" to mark the right answer)</span></label>
+    <div class="options-builder" id="opts-${id}">
+      ${[0,1,2,3].map(i => optionRow(id, i)).join('')}
+    </div>
+  `;
+  container.appendChild(block);
+}
+
+function optionRow(qid, idx) {
+  const letters = ['A','B','C','D'];
+  return `
+    <div class="option-row" id="optrow-${qid}-${idx}">
+      <span style="color:var(--muted);font-size:0.82rem;min-width:16px;">${letters[idx]}</span>
+      <input type="text" id="opt-${qid}-${idx}" placeholder="Option ${letters[idx]}" />
+      <button class="correct-btn" id="cbtn-${qid}-${idx}" onclick="markCorrect('${qid}', ${idx})">✓ Correct</button>
+    </div>
+  `;
+}
+
+function markCorrect(qid, idx) {
+  [0,1,2,3].forEach(i => {
+    document.getElementById(`cbtn-${qid}-${i}`)?.classList.remove('active');
+  });
+  document.getElementById(`cbtn-${qid}-${idx}`).classList.add('active');
+}
+
+function removeQuestion(id) {
+  document.getElementById(`block-${id}`).remove();
+}
+
+// ── SAVE QUIZ ─────────────────────────────────────────────────────
+async function saveQuiz() {
+  const title = document.getElementById('quizTitle').value.trim();
+  const description = document.getElementById('quizDesc').value.trim();
+  const passMark = parseInt(document.getElementById('passMark').value) || 50;
+
+  if (!title) return showToast('Please enter a quiz title.', 'error');
+
+  const blocks = document.querySelectorAll('.question-block');
+  if (blocks.length === 0) return showToast('Add at least one question.', 'error');
+
+  const questions = [];
+  let valid = true;
+
+  blocks.forEach((block, idx) => {
+    const qid = block.id.replace('block-', '');
+    const text = document.getElementById(`text-${qid}`)?.value.trim();
+    if (!text) { showToast(`Question ${idx+1} is missing text.`, 'error'); valid = false; return; }
+
+    const options = [0,1,2,3].map(i => ({
+      label: ['A','B','C','D'][i],
+      text: document.getElementById(`opt-${qid}-${i}`)?.value.trim() || ''
+    })).filter(o => o.text);
+
+    if (options.length < 2) { showToast(`Question ${idx+1} needs at least 2 options.`, 'error'); valid = false; return; }
+
+    const correctBtn = block.querySelector('.correct-btn.active');
+    if (!correctBtn) { showToast(`Mark a correct answer for question ${idx+1}.`, 'error'); valid = false; return; }
+
+    const correctIdx = correctBtn.id.split('-').pop();
+    const correctAnswer = ['A','B','C','D'][correctIdx];
+
+    questions.push({ id: `q${idx+1}`, text, options, correctAnswer });
+  });
+
+  if (!valid) return;
+
+  const saveBtn = document.getElementById('saveBtn');
+  saveBtn.disabled = true;
+  saveBtn.innerHTML = '<span class="spinner"></span> Saving…';
+
+  try {
+    const res = await fetch('/api/quizzes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title, description, passMark, questions })
+    });
+    const data = await res.json();
+    if (data.success) {
+      showToast('Quiz saved successfully! ✅', 'success');
+      resetForm();
+    } else {
+      showToast(data.error || 'Something went wrong.', 'error');
+    }
+  } catch (e) {
+    showToast('Server error. Try again.', 'error');
+  } finally {
+    saveBtn.disabled = false;
+    saveBtn.innerHTML = '💾 Save Quiz';
+  }
+}
+
+function resetForm() {
+  document.getElementById('quizTitle').value = '';
+  document.getElementById('quizDesc').value = '';
+  document.getElementById('passMark').value = '50';
+  document.getElementById('questionsContainer').innerHTML = '';
+  questionCount = 0;
+}
+
+// ── MANAGE QUIZZES ────────────────────────────────────────────────
+async function loadQuizzes() {
+  const container = document.getElementById('quizList');
+  container.innerHTML = '<div class="text-muted text-sm">Loading…</div>';
+  const res = await fetch('/api/quizzes');
+  const quizzes = await res.json();
+
+  if (quizzes.length === 0) {
+    container.innerHTML = `
+      <div class="empty-state">
+        <div class="icon">📭</div>
+        <div style="font-weight:600;margin-bottom:6px;">No quizzes yet</div>
+        <p>Switch to "Create Quiz" tab to add your first quiz.</p>
+      </div>`;
+    return;
+  }
+
+  container.innerHTML = `
+    <div class="table-wrap">
+      <table>
+        <thead><tr>
+          <th>Title</th><th>Questions</th><th>Created</th><th>Actions</th>
+        </tr></thead>
+        <tbody>
+          ${quizzes.map(q => `
+            <tr>
+              <td>
+                <div style="font-weight:500;">${q.title}</div>
+                ${q.description ? `<div class="text-muted text-sm">${q.description}</div>` : ''}
+              </td>
+              <td><span class="badge badge-blue">${q.questionCount} Qs</span></td>
+              <td class="text-muted text-sm">${new Date(q.createdAt).toLocaleDateString()}</td>
+              <td>
+                <div class="flex gap-2">
+                  <button class="btn btn-secondary btn-sm" onclick="viewSubmissions('${q.id}','${q.title}')">📊 Results</button>
+                  <button class="btn btn-danger btn-sm" onclick="deleteQuiz('${q.id}')">🗑</button>
+                </div>
+              </td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    </div>`;
+}
+
+async function viewSubmissions(quizId, title) {
+  document.getElementById('subPanelTitle').textContent = `Results: ${title}`;
+  document.getElementById('submissionsPanel').classList.remove('hidden');
+  const container = document.getElementById('submissionsTable');
+  container.innerHTML = '<div class="text-muted text-sm">Loading…</div>';
+
+  const res = await fetch(`/api/quizzes/${quizId}/submissions`);
+  const subs = await res.json();
+
+  if (subs.length === 0) {
+    container.innerHTML = `<div class="empty-state"><div class="icon">🕐</div><p>No submissions yet for this quiz.</p></div>`;
+    return;
+  }
+
+  const avg = Math.round(subs.reduce((a, s) => a + s.score, 0) / subs.length);
+  const passed = subs.filter(s => s.passed).length;
+
+  container.innerHTML = `
+    <div class="card-grid mb-3">
+      <div class="card text-center"><div class="font-head" style="font-size:1.8rem;color:var(--accent)">${subs.length}</div><div class="text-muted text-sm">Submissions</div></div>
+      <div class="card text-center"><div class="font-head" style="font-size:1.8rem;color:var(--accent2)">${avg}%</div><div class="text-muted text-sm">Avg Score</div></div>
+      <div class="card text-center"><div class="font-head" style="font-size:1.8rem;color:var(--accent)">${passed}/${subs.length}</div><div class="text-muted text-sm">Passed</div></div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Student</th><th>Score</th><th>Correct</th><th>Status</th><th>Submitted</th></tr></thead>
+        <tbody>
+          ${subs.sort((a,b) => b.score - a.score).map(s => `
+            <tr>
+              <td style="font-weight:500;">${s.studentName}</td>
+              <td><strong>${s.score}%</strong></td>
+              <td class="text-muted">${s.correct}/${s.total}</td>
+              <td><span class="badge ${s.passed ? 'badge-green' : 'badge-red'}">${s.passed ? 'PASS' : 'FAIL'}</span></td>
+              <td class="text-muted text-sm">${new Date(s.submittedAt).toLocaleString()}</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    </div>`;
+}
+
+function closeSubmissions() {
+  document.getElementById('submissionsPanel').classList.add('hidden');
+}
+
+async function deleteQuiz(id) {
+  if (!confirm('Delete this quiz and all its submissions?')) return;
+  await fetch(`/api/quizzes/${id}`, { method: 'DELETE' });
+  showToast('Quiz deleted.', 'success');
+  loadQuizzes();
+  closeSubmissions();
+}
+
+// ── TOAST ─────────────────────────────────────────────────────────
+function showToast(msg, type = 'success') {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = `show ${type}`;
+  clearTimeout(t._timer);
+  t._timer = setTimeout(() => t.className = '', 3200);
+}
+
+// Init with one question
+addQuestion();
+</script>
+</body>
+</html>
